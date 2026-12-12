@@ -89,9 +89,8 @@ describe("AddItemPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Agregar Loaded Nachos" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Producto agregado: Loaded Nachos",
-    );
+    expect(await screen.findByRole("status")).toHaveTextContent("Loaded Nachos");
+    expect(screen.getByRole("status").querySelector('[data-icon="check"]')).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deshacer última adición" })).toBeInTheDocument();
     expect(document.querySelector("[data-sonner-toast]")).not.toBeInTheDocument();
   });
@@ -101,14 +100,18 @@ describe("AddItemPanel", () => {
     const onAdd = vi.fn(async (productId: string) =>
       receipts[PRODUCTS.findIndex((product) => product.id === productId)]!,
     );
-    const onUndo = vi.fn(async (_receipt: AdditionReceipt) => undefined);
+    const onUndo = vi.fn(async (undoReceipt: AdditionReceipt) => {
+      void undoReceipt;
+    });
     renderPanel({ onAdd, onUndo });
 
     fireEvent.click(screen.getByRole("button", { name: "Agregar KUTANA Pilsener 500ml" }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar Loaded Nachos" }));
 
     const batchUndo = await screen.findByRole("button", { name: "Deshacer lote" });
-    expect(screen.getByRole("status")).toHaveTextContent("2 productos agregados");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "KUTANA Pilsener 500ml · Loaded Nachos",
+    );
     fireEvent.click(batchUndo);
     fireEvent.click(batchUndo);
 

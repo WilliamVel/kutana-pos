@@ -11,6 +11,7 @@ export interface NewOrderButtonTable {
 export interface NewOrderButtonProps {
   readonly freeTables: readonly NewOrderButtonTable[];
   readonly onSelectTable: (tableId: string) => Promise<void> | void;
+  readonly onRenameTable?: (tableId: string, label: string) => Promise<void> | void;
   readonly onRemoveTable?: (tableId: string) => void;
   readonly onCreateTable?: (label: string) => Promise<void> | void;
   readonly message?: string | null;
@@ -28,6 +29,8 @@ const PLACEHOLDERS: Record<ServiceMode, string> = {
 export function NewOrderButton({
   freeTables,
   onSelectTable,
+  onRenameTable,
+  onRemoveTable,
   onCreateTable,
   message,
   openRequest = 0,
@@ -38,7 +41,13 @@ export function NewOrderButton({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorDialogOpen, setErrorDialogOpen] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState<NewOrderButtonTable | null>(null);
+  const [pendingRename, setPendingRename] = useState<NewOrderButtonTable | null>(null);
+  const [renameLabel, setRenameLabel] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const sheetRef = useRef<HTMLElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const touchStartY = useRef<number | null>(null);
@@ -57,9 +66,70 @@ export function NewOrderButton({
   }, [openRequest]);
 
   useEffect(() => {
-    if (!open) return;
-    inputRef.current?.focus();
+    if (!pendingRename) return;
+    renameInputRef.current?.focus();
+    renameInputRef.current?.select();
+    const dialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-labelledby="rename-table-title"]',
+    );
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!renaming) setPendingRename(null);
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const focusable = [...dialog.querySelectorAll<HTMLElement>("button:not([disabled]), input")];
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [pendingRename, renaming]);
+
+  useEffect(() => {
+    if (!pendingRemoval) return;
+    const dialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-labelledby="remove-table-title"]',
+    );
+    const focusable = dialog?.querySelectorAll<HTMLElement>(
+      "button:not([disabled]), [href], input, select, textarea",
+    );
+    const first = focusable?.[0];
+    const last = focusable?.[focusable.length - 1];
+    first?.focus();
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setPendingRemoval(null);
+        return;
+      }
+      if (event.key !== "Tab" || !first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [pendingRemoval]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!pendingRemoval && !pendingRename) inputRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (pendingRemoval || pendingRename) return;
       if (event.key === "Escape") {
         event.preventDefault();
         close();
@@ -82,7 +152,7 @@ export function NewOrderButton({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, loading]);
+  }, [open, loading, pendingRemoval, pendingRename]);
 
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -127,6 +197,43 @@ export function NewOrderButton({
     setTableLabel(table.label);
     setError(null);
     inputRef.current?.focus();
+  };
+
+  const openRenameTable = (table: NewOrderButtonTable): void => {
+    if (!onRenameTable) return;
+    setPendingRename(table);
+    setRenameLabel(table.label);
+    setRenameError(null);
+  };
+
+  const submitRename = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (!pendingRename || !onRenameTable) return;
+    const label = renameLabel.trim();
+    if (!label || label === pendingRename.label) return;
+    setRenaming(true);
+    setRenameError(null);
+    try {
+      await onRenameTable(pendingRename.id, label);
+      setPendingRename(null);
+    } catch (renameFailure) {
+      setRenameError(
+        renameFailure instanceof Error ? renameFailure.message : "No se pudo renombrar la mesa.",
+      );
+    } finally {
+      setRenaming(false);
+    }
+  };
+
+  const removeTable = (table: NewOrderButtonTable): void => {
+    if (!onRemoveTable) return;
+    setPendingRemoval(table);
+  };
+
+  const confirmRemoveTable = (): void => {
+    if (!pendingRemoval || !onRemoveTable) return;
+    onRemoveTable(pendingRemoval.id);
+    setPendingRemoval(null);
   };
 
   return (
@@ -242,14 +349,37 @@ export function NewOrderButton({
                   <span>Mesas disponibles</span>
                   <div className={styles.chips}>
                     {freeTables.map((table) => (
-                      <button
-                        key={table.id}
-                        type="button"
-                        className={styles.chip}
-                        onClick={() => chooseTable(table)}
-                      >
-                        {table.label}
-                      </button>
+                      <div key={table.id} className={styles.tableChip}>
+                        <button
+                          type="button"
+                          className={styles.chip}
+                          onClick={() => chooseTable(table)}
+                        >
+                          {table.label}
+                        </button>
+                        {onRenameTable ? (
+                          <button
+                            type="button"
+                            className={styles.renameTableButton}
+                            aria-label={`Renombrar ${table.label}`}
+                            title={`Renombrar ${table.label}`}
+                            onClick={() => openRenameTable(table)}
+                          >
+                            <Icon name="edit" size={17} />
+                          </button>
+                        ) : null}
+                        {onRemoveTable ? (
+                          <button
+                            type="button"
+                            className={styles.removeTableButton}
+                            aria-label={`Eliminar ${table.label}`}
+                            title={`Eliminar ${table.label}`}
+                            onClick={() => removeTable(table)}
+                          >
+                            <span aria-hidden="true">×</span>
+                          </button>
+                        ) : null}
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -262,6 +392,117 @@ export function NewOrderButton({
                 {loading ? "Creando…" : "Crear orden"}
               </button>
             </form>
+          </section>
+        </div>
+      ) : null}
+      {pendingRename ? (
+        <div
+          className={styles.confirmBackdrop}
+          role="presentation"
+          onMouseDown={() => {
+            if (!renaming) setPendingRename(null);
+          }}
+        >
+          <section
+            className={styles.confirmModal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rename-table-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className={styles.confirmHeader}>
+              <h2 id="rename-table-title">Renombrar mesa</h2>
+              <button
+                type="button"
+                className={styles.confirmClose}
+                aria-label="Cerrar"
+                disabled={renaming}
+                onClick={() => setPendingRename(null)}
+              >
+                ×
+              </button>
+            </div>
+            <form className={styles.renameForm} onSubmit={(event) => void submitRename(event)}>
+              <label htmlFor="rename-table-label">Nombre de la mesa</label>
+              <input
+                ref={renameInputRef}
+                id="rename-table-label"
+                value={renameLabel}
+                disabled={renaming}
+                autoComplete="off"
+                onChange={(event) => {
+                  setRenameLabel(event.target.value);
+                  setRenameError(null);
+                }}
+              />
+              {renameError ? <p className={styles.renameError} role="alert">{renameError}</p> : null}
+              <div className={styles.confirmActions}>
+                <button
+                  type="button"
+                  className={styles.confirmCancel}
+                  disabled={renaming}
+                  onClick={() => setPendingRename(null)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className={styles.renameSave}
+                  disabled={
+                    renaming ||
+                    renameLabel.trim().length === 0 ||
+                    renameLabel.trim() === pendingRename.label
+                  }
+                >
+                  {renaming ? "Guardando…" : "Guardar"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
+      {pendingRemoval ? (
+        <div
+          className={styles.confirmBackdrop}
+          role="presentation"
+          onMouseDown={() => setPendingRemoval(null)}
+        >
+          <section
+            className={styles.confirmModal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-table-title"
+            aria-describedby="remove-table-description"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className={styles.confirmHeader}>
+              <h2 id="remove-table-title">Eliminar mesa</h2>
+              <button
+                type="button"
+                className={styles.confirmClose}
+                aria-label="Cerrar confirmación"
+                onClick={() => setPendingRemoval(null)}
+              >
+                ×
+              </button>
+            </div>
+            <p id="remove-table-description">¿Eliminar "{pendingRemoval.label}"?</p>
+            <div className={styles.confirmActions}>
+              <button
+                type="button"
+                className={styles.confirmCancel}
+                onClick={() => setPendingRemoval(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={styles.confirmDelete}
+                onClick={confirmRemoveTable}
+              >
+                Eliminar
+              </button>
+            </div>
           </section>
         </div>
       ) : null}

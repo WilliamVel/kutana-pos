@@ -312,12 +312,14 @@ describe("HTTP repositories", () => {
       jsonResponse(order),
       jsonResponse([order]),
       jsonResponse(order),
+      jsonResponse({ ...order, tableId: "table-destination" }),
     ]);
     const repository = new HttpOrderRepository({ baseUrl: BASE_URL, fetchImpl });
 
     await repository.findByTable("table 1/with slash");
     await repository.listAll();
     await repository.save(order, 3);
+    await repository.moveToTable(order.id, "table-destination", 3);
 
     expect(calls[0]?.url).toBe(`${BASE_URL}/ordering/orders?tableId=table+1%2Fwith+slash`);
     expect(calls[0]?.init.method).toBe("GET");
@@ -326,6 +328,9 @@ describe("HTTP repositories", () => {
     expect(calls[2]?.url).toBe(`${BASE_URL}/ordering/orders/order%201%2Fwith%20slash`);
     expect(calls[2]?.init.method).toBe("PUT");
     expect(parseJsonBody(calls[2]!)).toEqual({ order, expectedVersion: 3 });
+    expect(calls[3]?.url).toBe(`${BASE_URL}/ordering/orders/order%201%2Fwith%20slash/table`);
+    expect(calls[3]?.init.method).toBe("PUT");
+    expect(parseJsonBody(calls[3]!)).toEqual({ destinationTableId: "table-destination", expectedVersion: 3 });
   });
 
   it("maps TableRepository listAll, findById, and save", async () => {

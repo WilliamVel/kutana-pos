@@ -17,6 +17,11 @@ interface SaveOrderDto {
   readonly expectedVersion: number;
 }
 
+interface MoveOrderDto {
+  readonly destinationTableId: string;
+  readonly expectedVersion: number;
+}
+
 @Controller("ordering")
 export class OrderingController {
   constructor(
@@ -75,6 +80,23 @@ export class OrderingController {
     });
 
     return savedOrder;
+  }
+
+  @Put("orders/:id/table")
+  async moveOrderToTable(
+    @Param("id") id: string,
+    @Body() body: MoveOrderDto,
+  ): Promise<Order> {
+    const movedOrder = await this.orders.moveToTable(id, body.destinationTableId, body.expectedVersion);
+    this.events.publish({
+      type: "order.updated",
+      orderId: movedOrder.id,
+      tableId: movedOrder.tableId,
+      version: movedOrder.version,
+      at: new Date().toISOString(),
+      payload: movedOrder,
+    });
+    return movedOrder;
   }
 
   @Delete("orders/:id")

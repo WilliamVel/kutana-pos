@@ -1,5 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import type { OrderStatus } from "../../../design-system/molecules/StatusPill.js";
+import { Icon } from "../../../design-system/atoms/Icon.js";
 import { PriceTag } from "../../../design-system/molecules/PriceTag.js";
 import { StatusPill } from "../../../design-system/molecules/StatusPill.js";
 import type { OrdersOverviewLoadState } from "../containers/OrdersOverviewContainer.js";
@@ -23,6 +32,7 @@ export interface OrdersOverviewProps {
   readonly rows: readonly OrdersOverviewRow[];
   readonly selectedTableId: string | null;
   readonly onSelectTable: (tableId: string) => void;
+  readonly onRenameTable?: (tableId: string, label: string) => Promise<void> | void;
   readonly onRemoveEmptyOrder?: (tableId: string) => void;
   readonly onNewOrder?: () => void;
   readonly newOrder?: ReactNode;
@@ -40,6 +50,7 @@ export function OrdersOverview({
   rows,
   selectedTableId,
   onSelectTable,
+  onRenameTable,
   onRemoveEmptyOrder = () => {},
   onNewOrder,
   newOrder,
@@ -47,6 +58,11 @@ export function OrdersOverview({
   loadState = rows.length === 0 ? "empty" : "success",
 }: OrdersOverviewProps): JSX.Element {
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [pendingRename, setPendingRename] = useState<OrdersOverviewRow | null>(null);
+  const [renameLabel, setRenameLabel] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "in-review" | "paid">("all");
   const lastScrolledSelectedTableIdRef = useRef<string | null>(null);
@@ -63,6 +79,36 @@ export function OrdersOverview({
       }),
     [filter, query, rows],
   );
+
+  useEffect(() => {
+    if (!pendingRename) return;
+    renameInputRef.current?.focus();
+    renameInputRef.current?.select();
+    const dialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-labelledby="active-table-rename-title"]',
+    );
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!renaming) setPendingRename(null);
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const focusable = [...dialog.querySelectorAll<HTMLElement>("button:not([disabled]), input")];
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [pendingRename, renaming]);
 
   useEffect(() => {
     if (!selectedTableId || !rows.some((row) => row.tableId === selectedTableId)) {
@@ -96,6 +142,30 @@ export function OrdersOverview({
       </section>
     );
   }
+
+  const openRename = (row: OrdersOverviewRow): void => {
+    if (!onRenameTable) return;
+    setPendingRename(row);
+    setRenameLabel(row.tableLabel);
+    setRenameError(null);
+  };
+
+  const submitRename = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (!pendingRename || !onRenameTable) return;
+    const label = renameLabel.trim();
+    if (!label || label === pendingRename.tableLabel) return;
+    setRenaming(true);
+    setRenameError(null);
+    try {
+      await onRenameTable(pendingRename.tableId, label);
+      setPendingRename(null);
+    } catch (error) {
+      setRenameError(error instanceof Error ? error.message : "No se pudo renombrar la mesa.");
+    } finally {
+      setRenaming(false);
+    }
+  };
 
   const selectFromSheet = (tableId: string): void => {
     onSelectTable(tableId);
@@ -140,6 +210,7 @@ export function OrdersOverview({
               row={row}
               selected={row.tableId === selectedTableId}
               onSelectTable={onSelectTable}
+              onRenameTable={onRenameTable ? openRename : undefined}
               onRemoveEmptyOrder={onRemoveEmptyOrder}
             />
           ))}
@@ -242,6 +313,76 @@ export function OrdersOverview({
           </section>
         </div>
       ) : null}
+
+      {pendingRename ? (
+        <div
+          className={styles.renameBackdrop}
+          role="presentation"
+          onMouseDown={() => {
+            if (!renaming) setPendingRename(null);
+          }}
+        >
+          <section
+            className={styles.renameModal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="active-table-rename-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className={styles.renameHeader}>
+              <h2 id="active-table-rename-title">Renombrar mesa</h2>
+              <button
+                type="button"
+                aria-label="Cerrar"
+                disabled={renaming}
+                onClick={() => setPendingRename(null)}
+              >
+                ×
+              </button>
+            </div>
+            <form className={styles.renameForm} onSubmit={(event) => void submitRename(event)}>
+              <label htmlFor="active-table-rename-label">Nombre de la mesa</label>
+              <input
+                ref={renameInputRef}
+                id="active-table-rename-label"
+                value={renameLabel}
+                disabled={renaming}
+                autoComplete="off"
+                onChange={(event) => {
+                  setRenameLabel(event.target.value);
+                  setRenameError(null);
+                }}
+              />
+              {renameError ? (
+                <p className={styles.renameError} role="alert">
+                  {renameError}
+                </p>
+              ) : null}
+              <div className={styles.renameActions}>
+                <button
+                  type="button"
+                  className={styles.renameCancel}
+                  disabled={renaming}
+                  onClick={() => setPendingRename(null)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className={styles.renameSave}
+                  disabled={
+                    renaming ||
+                    renameLabel.trim().length === 0 ||
+                    renameLabel.trim() === pendingRename.tableLabel
+                  }
+                >
+                  {renaming ? "Guardando…" : "Guardar"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -250,6 +391,7 @@ interface OrderCardProps {
   readonly row: OrdersOverviewRow;
   readonly selected: boolean;
   readonly onSelectTable: (tableId: string) => void;
+  readonly onRenameTable?: (row: OrdersOverviewRow) => void;
   readonly onRemoveEmptyOrder: (tableId: string) => void;
 }
 
@@ -257,6 +399,7 @@ function OrderCard({
   row,
   selected,
   onSelectTable,
+  onRenameTable,
   onRemoveEmptyOrder,
 }: OrderCardProps): JSX.Element {
   const titleRef = useRef<HTMLElement>(null);
@@ -334,16 +477,29 @@ function OrderCard({
           </span>
         ) : null}
       </button>
-      {row.itemCount === 0 ? (
-        <button
-          type="button"
-          className={styles.removeButton}
-          aria-label={`Eliminar orden vacía de ${row.tableLabel}`}
-          onClick={() => onRemoveEmptyOrder(row.tableId)}
-        >
-          ×
-        </button>
-      ) : null}
+      <div className={styles.actionRail}>
+        {selected && onRenameTable ? (
+          <button
+            type="button"
+            className={styles.editButton}
+            aria-label="Renombrar mesa seleccionada"
+            title={`Renombrar ${row.tableLabel}`}
+            onClick={() => onRenameTable(row)}
+          >
+            <Icon name="edit" size={18} />
+          </button>
+        ) : null}
+        {row.itemCount === 0 ? (
+          <button
+            type="button"
+            className={styles.removeButton}
+            aria-label={`Eliminar orden vacía de ${row.tableLabel}`}
+            onClick={() => onRemoveEmptyOrder(row.tableId)}
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

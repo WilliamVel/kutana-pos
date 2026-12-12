@@ -177,6 +177,30 @@ export function OrderTicketPanel({
       ),
     0,
   );
+  const paidTotalCents = displayedSections.reduce(
+    (sum, section) =>
+      sum +
+      section.lines.reduce(
+        (sectionSum, line) =>
+          sectionSum +
+          (isPaidSegment(line) ? (line.settlementTotalCents ?? line.totalCents) : 0),
+        0,
+      ),
+    0,
+  );
+  const pendingTotalCents = displayedSections.reduce(
+    (sum, section) =>
+      sum +
+      section.lines.reduce(
+        (sectionSum, line) =>
+          sectionSum +
+          (isPendingSegment(line)
+            ? (line.displayTotalCents ?? line.settlementTotalCents ?? line.totalCents)
+            : 0),
+        0,
+      ),
+    0,
+  );
   const hasPaidRows = paidUnitCount > 0;
   const filterLabel = filter === "pending" ? "pendientes" : "pagados";
   const totalHeaderLabel = filter === "pending" ? "Total pendiente" : "Total pagado";
@@ -372,7 +396,9 @@ export function OrderTicketPanel({
             className={filter === "pending" ? styles.activeProductFilter : undefined}
             onClick={() => setFilter("pending")}
           >
-            Pendientes · {pendingUnitCount}
+            <span className={styles.productFilterLabel}>Pendientes · {pendingUnitCount}</span>
+            <span aria-hidden="true">·</span>
+            <span className={styles.productFilterAmount}>{formatCents(pendingTotalCents)}</span>
           </button>
           {hasPaidRows ? (
             <button
@@ -382,7 +408,9 @@ export function OrderTicketPanel({
               className={filter === "paid" ? styles.activeProductFilter : undefined}
               onClick={() => setFilter("paid")}
             >
-              Pagados · {paidUnitCount}
+              <span className={styles.productFilterLabel}>Pagados · {paidUnitCount}</span>
+              <span aria-hidden="true">·</span>
+              <span className={styles.productFilterAmount}>{formatCents(paidTotalCents)}</span>
             </button>
           ) : null}
         </div>

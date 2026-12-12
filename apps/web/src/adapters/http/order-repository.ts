@@ -26,6 +26,13 @@ export class HttpOrderRepository implements OrderRepository {
     });
   }
 
+  moveToTable(orderId: string, destinationTableId: string, expectedVersion: number): Promise<Order> {
+    return this.http.request<Order>(`/ordering/orders/${encodePathSegment(orderId)}/table`, {
+      method: "PUT",
+      body: { destinationTableId, expectedVersion },
+    });
+  }
+
   deleteEmpty(orderId: string, expectedVersion: number): Promise<void> {
     return this.http.request<void>(`/ordering/orders/${encodePathSegment(orderId)}`, {
       method: "DELETE",

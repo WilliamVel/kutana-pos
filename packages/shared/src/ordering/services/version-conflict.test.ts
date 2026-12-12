@@ -37,6 +37,17 @@ class StubOrderRepository implements OrderRepository {
     return order;
   }
 
+  async moveToTable(orderId: string, destinationTableId: string, expectedVersion: number) {
+    const current = [...this.stored.values()].find((order) => order.id === orderId);
+    if (!current || current.version !== expectedVersion) {
+      throw new ConflictError("Order was modified concurrently", current ?? null);
+    }
+    this.stored.delete(current.id);
+    const moved = { ...current, tableId: destinationTableId, version: expectedVersion + 1 };
+    this.stored.set(moved.id, moved);
+    return moved;
+  }
+
   async deleteEmpty(orderId: string): Promise<void> {
     this.stored.delete(orderId);
   }

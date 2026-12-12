@@ -1,0 +1,10 @@
+Feature specification: odd/tasks/mobile-active-table-context.md
+
+Tasks are tracked in the feature document. This mirror is intentionally compact for Engram/ODD task continuity.
+
+T1 — Persistent mobile table context and selector entry point — S1, S4 — done
+T2 — Whole-order table move behavior — S2, S3 — done
+T3 — Focused tests and verification — S1-S4 — done
+T4 — Mobile visibility and pending-unit count — S5, S6 — done
+T5 — Add-product feedback presentation — S7 — done
+T6 — Final verification — S5-S7 — done

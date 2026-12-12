@@ -710,16 +710,54 @@ export function RegisterPaymentContainer({
 
     if (isWholeTablePayment && orderAccounts.length > 0) {
       let amountLeft = effectiveAmountToPayCents;
+      const currentAllocations = await accountsPort.listAllocationsByOrder(order.id);
+      const payableAccounts = [...orderAccounts];
+      const payableAllocations = [...currentAllocations];
       const nextAccountPayments = accountPayments.map((entry) => ({
         ...entry,
         payments: [...entry.payments],
       }));
-      const accountById = new Map(orderAccounts.map((account) => [account.id, account]));
-      const accountBalances = orderAccounts.map((account) =>
+
+      const remainingAllocations = order.lineItems.flatMap((line) => {
+        const assignedQuantity = currentAllocations
+          .filter((allocation) => allocation.lineItemId === line.id)
+          .reduce((sum, allocation) => sum + allocation.quantity, 0);
+        const remainingQuantity = Math.max(0, line.quantity - assignedQuantity);
+        if (remainingQuantity === 0) return [];
+        return [
+          createAccountLineAllocation({
+            accountId: "pending",
+            lineItemId: line.id,
+            quantity: remainingQuantity,
+          }),
+        ];
+      });
+
+      if (remainingAllocations.length > 0) {
+        const pendingAccount = createPersonalAccount({
+          orderId: order.id,
+          freeName: `Productos pendientes · ${new Date().toLocaleTimeString()}`,
+        });
+        const pendingAccountAllocations = remainingAllocations.map((allocation) => ({
+          ...allocation,
+          accountId: pendingAccount.id,
+        }));
+        const savedPendingAccount = await accountsPort.save(
+          pendingAccount,
+          pendingAccountAllocations,
+          pendingAccount.version,
+        );
+        payableAccounts.push(savedPendingAccount);
+        payableAllocations.push(...pendingAccountAllocations);
+        nextAccountPayments.push({ accountId: savedPendingAccount.id, payments: [] });
+      }
+
+      const accountById = new Map(payableAccounts.map((account) => [account.id, account]));
+      const accountBalances = payableAccounts.map((account) =>
         accountBalance({
           accountId: account.id,
           lineItems: order.lineItems,
-          allocations: orderAccountAllocations,
+          allocations: payableAllocations,
           payments: toCachedAccountPayments(nextAccountPayments),
         }),
       );
@@ -727,9 +765,10 @@ export function RegisterPaymentContainer({
         if (amountLeft <= 0) break;
         const amount = Math.min(amountLeft, balance.remainingCents);
         if (amount <= 0) continue;
+        const accountId = payableAccounts[index]!.id;
         const payment: Payment = {
           id: createUuid(),
-          target: { kind: "personal_account", accountId: orderAccounts[index]!.id },
+          target: { kind: "personal_account", accountId },
           methodCode: selectedMethod.code as PaymentMethodCode,
           amountCents: amount,
           tenderedCents: null,
@@ -737,14 +776,13 @@ export function RegisterPaymentContainer({
           recordedAt: new Date().toISOString(),
         };
         await paymentsPort.record(payment);
-        const accountId = orderAccounts[index]!.id;
         const entry = nextAccountPayments.find((candidate) => candidate.accountId === accountId);
         if (entry) entry.payments = [...entry.payments, payment];
         amountLeft -= amount;
         const account = accountById.get(accountId);
         if (account) {
           const paidCents = balance.paidCents + amount;
-          await accountsPort.save(
+          const savedAccount = await accountsPort.save(
             {
               ...account,
               status: derivePersonalAccountStatus({
@@ -754,9 +792,10 @@ export function RegisterPaymentContainer({
               }),
               closedAt: paidCents >= balance.totalCents ? new Date().toISOString() : null,
             },
-            orderAccountAllocations,
+            payableAllocations,
             account.version,
           );
+          accountById.set(accountId, savedAccount);
         }
       }
 

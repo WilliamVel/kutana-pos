@@ -18,6 +18,28 @@ describe("RegisterWorkspace", () => {
     expect(screen.getByText("quick add")).toBeInTheDocument();
   });
 
+  it("shows the active table context and change action on mobile", () => {
+    const onChangeTable = vi.fn();
+    render(
+      <RegisterWorkspace
+        list={<p>order list</p>}
+        center={<p>account view</p>}
+        emptyCenter={<p>pick one</p>}
+        rail={<p>quick add</p>}
+        selectedTableId="table-12"
+        selectedTableLabel="Mesa 12"
+        onChangeTable={onChangeTable}
+      />,
+    );
+
+    expect(screen.queryByLabelText("Contexto del pedido")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Productos/ }));
+    expect(screen.getByLabelText("Contexto del pedido")).toHaveTextContent("Mesa 12");
+    expect(screen.getByText("Pedido en curso")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar mesa" }));
+    expect(onChangeTable).toHaveBeenCalledOnce();
+  });
+
   it("hides the rail slot when railHidden is set", () => {
     render(
       <RegisterWorkspace

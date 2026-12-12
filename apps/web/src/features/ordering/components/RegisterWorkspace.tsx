@@ -26,8 +26,12 @@ export interface RegisterWorkspaceProps {
   readonly overlay?: ReactNode;
   readonly overlayTitle?: string;
   readonly onCloseOverlay?: () => void;
+  readonly tableChangeDialog?: ReactNode;
+  readonly onCloseTableChange?: () => void;
   readonly listLocked?: boolean;
   readonly selectedTableId?: string | null;
+  readonly selectedTableLabel?: string | null;
+  readonly onChangeTable?: () => void;
 }
 
 /**
@@ -50,8 +54,12 @@ export function RegisterWorkspace({
   overlay = null,
   overlayTitle = "Flujo activo",
   onCloseOverlay,
+  tableChangeDialog = null,
+  onCloseTableChange,
   listLocked = false,
   selectedTableId = null,
+  selectedTableLabel = null,
+  onChangeTable,
 }: RegisterWorkspaceProps): JSX.Element {
   const [mobileView, setMobileView] = useState<"order" | "products">("order");
   const [orderCount, setOrderCount] = useState<number | null>(null);
@@ -84,28 +92,29 @@ export function RegisterWorkspace({
   }, [selectedTableId]);
 
   useEffect(() => {
-    if (!overlay) return;
+    if (!overlay && !tableChangeDialog) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [overlay]);
+  }, [overlay, tableChangeDialog]);
 
   useEffect(() => {
-    if (!overlay || !onCloseOverlay) return;
+    if ((!overlay || !onCloseOverlay) && (!tableChangeDialog || !onCloseTableChange)) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Escape") return;
       const target = event.target;
-      // Let split-flow confirmations and popovers consume Escape first.
+      // Let nested confirmations and popovers consume Escape first.
       if (target instanceof HTMLElement && target.closest('[role="dialog"][aria-labelledby]'))
         return;
       event.preventDefault();
-      onCloseOverlay();
+      if (tableChangeDialog && onCloseTableChange) onCloseTableChange();
+      else onCloseOverlay?.();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onCloseOverlay, overlay]);
+  }, [onCloseOverlay, onCloseTableChange, overlay, tableChangeDialog]);
 
   return (
     <div className={workspaceClass} data-mobile-view={mobileView}>
@@ -130,6 +139,19 @@ export function RegisterWorkspace({
           </button>
         ) : null}
       </div>
+      {selectedTableId && mobileView === "products" ? (
+        <div className={styles.mobileTableContext} aria-label="Contexto del pedido">
+          <div className={styles.mobileTableIdentity}>
+            <strong>{selectedTableLabel ?? selectedTableId}</strong>
+            <small>Pedido en curso{orderCount === null ? "" : ` · ${orderCount} productos`}</small>
+          </div>
+          {onChangeTable ? (
+            <button type="button" onClick={onChangeTable}>
+              Cambiar mesa
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <div
         className={listLocked ? `${styles.list} ${styles.listLocked}` : styles.list}
         aria-disabled={listLocked}
@@ -164,6 +186,31 @@ export function RegisterWorkspace({
           )}
         </div>
       )}
+      {tableChangeDialog ? (
+        <div className={styles.overlayBackdrop} role="presentation">
+          <section
+            className={styles.overlayPanel}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="change-table-title"
+          >
+            <header className={styles.overlayHeader}>
+              <h2 id="change-table-title">Cambiar mesa</h2>
+              {onCloseTableChange ? (
+                <button
+                  type="button"
+                  className={styles.overlayClose}
+                  aria-label="Cerrar cambio de mesa"
+                  onClick={onCloseTableChange}
+                >
+                  ×
+                </button>
+              ) : null}
+            </header>
+            <div className={styles.overlayContent}>{tableChangeDialog}</div>
+          </section>
+        </div>
+      ) : null}
       {overlay ? (
         <div className={styles.overlayBackdrop} role="presentation">
           <section

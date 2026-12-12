@@ -63,6 +63,8 @@ export interface OrdersOverviewContainerProps {
   readonly onSelectTable: (tableId: string) => void;
   readonly onSelectionStateChange?: (state: SelectedOrderState) => void;
   readonly onOrderRemoved?: () => void;
+  readonly onTableRenamed?: (tableId: string, label: string) => void;
+  readonly onSelectedTableLabelChange?: (label: string | null) => void;
   readonly onNewOrder?: () => void;
   readonly newOrder?: ReactNode;
   readonly reloadKey?: number;
@@ -77,6 +79,8 @@ export function OrdersOverviewContainer({
   onSelectTable,
   onSelectionStateChange,
   onOrderRemoved,
+  onTableRenamed,
+  onSelectedTableLabelChange,
   onNewOrder,
   newOrder,
   reloadKey = 0,
@@ -213,6 +217,11 @@ export function OrdersOverviewContainer({
   }, [tableList, events, refreshTable]);
 
   useEffect(() => {
+    const selectedTable = tableList.find((table) => table.id === selectedTableId);
+    onSelectedTableLabelChange?.(selectedTable?.label ?? null);
+  }, [onSelectedTableLabelChange, selectedTableId, tableList]);
+
+  useEffect(() => {
     if (!selectedTableId) {
       onSelectionStateChange?.("invalid");
       return;
@@ -225,6 +234,34 @@ export function OrdersOverviewContainer({
       rows.some((row) => row.tableId === selectedTableId) ? "valid" : "invalid",
     );
   }, [loadState, onSelectionStateChange, rows, selectedTableId]);
+
+  async function renameActiveTable(tableId: string, label: string): Promise<void> {
+    const normalizedLabel = label.trim().toLocaleLowerCase();
+    const allTables = await tables.listAll();
+    if (
+      allTables.some(
+        (table) =>
+          table.id !== tableId && table.label.trim().toLocaleLowerCase() === normalizedLabel,
+      )
+    ) {
+      throw new Error("Ya existe otra mesa con ese nombre.");
+    }
+
+    const table = allTables.find((candidate) => candidate.id === tableId);
+    if (!table || !table.currentOrderId) throw new Error("La mesa ya no tiene una orden activa.");
+
+    const saved = await tables.save({ ...table, label: label.trim() }, table.version);
+    setTableList((current) =>
+      current.map((candidate) => (candidate.id === saved.id ? saved : candidate)),
+    );
+    setRows((current) =>
+      current.map((row) =>
+        row.tableId === saved.id ? { ...row, tableLabel: saved.label } : row,
+      ),
+    );
+    onTableRenamed?.(saved.id, saved.label);
+    if (saved.id === selectedTableId) onSelectedTableLabelChange?.(saved.label);
+  }
 
   async function removeEmptyOrder(tableId: string): Promise<void> {
     const table = await tables.findById(tableId);
@@ -253,6 +290,7 @@ export function OrdersOverviewContainer({
       rows={sortedRows}
       selectedTableId={selectedTableId}
       onSelectTable={onSelectTable}
+      onRenameTable={(tableId, label) => renameActiveTable(tableId, label)}
       onRemoveEmptyOrder={(tableId) => void removeEmptyOrder(tableId)}
       onNewOrder={onNewOrder}
       newOrder={newOrder}

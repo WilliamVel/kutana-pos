@@ -109,6 +109,61 @@ describe("RegisterPaymentContainer", () => {
     });
   });
 
+  it("assigns every remaining product when paying the rest of a product-split order", async () => {
+    const ports = buildMockPorts();
+    const order = (await ports.orders.findByTable("table-1"))!;
+    const paidAccount = createPersonalAccount({
+      id: "account-already-paid",
+      orderId: order.id,
+      freeName: "Producto ya pagado",
+    });
+    const paidAllocation = createAccountLineAllocation({
+      id: "allocation-already-paid",
+      accountId: paidAccount.id,
+      lineItemId: order.lineItems[0]!.id,
+      quantity: 1,
+    });
+    await ports.personalAccounts.save(
+      { ...paidAccount, status: "paid", closedAt: "2025-01-01T00:10:00.000Z" },
+      [paidAllocation],
+      paidAccount.version,
+    );
+    await ports.payments.record({
+      id: "payment-already-paid",
+      target: { kind: "personal_account", accountId: paidAccount.id },
+      methodCode: "QR_PAYMENT" as PaymentMethodCode,
+      amountCents: 392,
+      tenderedCents: null,
+      changeCents: null,
+      recordedAt: "2025-01-01T00:10:00.000Z",
+    });
+
+    const onPaymentComplete = vi.fn();
+    render(
+      <PortsProvider value={ports}>
+        <RegisterPaymentContainer tableId="table-1" onPaymentComplete={onPaymentComplete} />
+      </PortsProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /cobrar · \$11\.20/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("radio", { name: "Pago QR" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Confirmo que el pago QR fue recibido." }));
+    fireEvent.click(screen.getByRole("button", { name: /registrar pago · \$11\.20/i }));
+
+    await waitFor(() => expect(onPaymentComplete).toHaveBeenCalledOnce());
+    const allocations = await ports.personalAccounts.listAllocationsByOrder(order.id);
+    for (const line of order.lineItems) {
+      expect(
+        allocations
+          .filter((allocation) => allocation.lineItemId === line.id)
+          .reduce((sum, allocation) => sum + allocation.quantity, 0),
+      ).toBe(line.quantity);
+    }
+    const accounts = await ports.personalAccounts.listByOrder(order.id);
+    expect(accounts).toHaveLength(2);
+    expect(accounts.every((account) => account.status === "paid")).toBe(true);
+  });
+
   it("uses the same checkout screen to pay a selected personal account with method choice", async () => {
     const ports = buildMockPorts();
     const order = (await ports.orders.findByTable("table-1"))!;

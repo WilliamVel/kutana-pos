@@ -42,6 +42,31 @@ export class MockOrderRepository implements OrderRepository {
     });
   }
 
+  async moveToTable(orderId: string, destinationTableId: string, expectedVersion: number): Promise<Order> {
+    return simulateLatency(() => {
+      const stored = [...this.ordersByTable.values()].find((order) => order.id === orderId);
+      if (!stored) throw new Error(`Order ${orderId} not found`);
+      if (stored.version !== expectedVersion) {
+        throw new ConflictError<Order>(
+          `Order ${orderId} version conflict: expected ${expectedVersion}, stored ${stored.version}`,
+          stored,
+        );
+      }
+      if (stored.status !== "active") throw new Error(`Order ${orderId} is not active`);
+      if (!destinationTableId.trim() || destinationTableId === stored.tableId) {
+        throw new Error(`Destination table ${destinationTableId} is invalid`);
+      }
+      if (this.ordersByTable.has(destinationTableId)) {
+        throw new Error(`Destination table ${destinationTableId} is not available`);
+      }
+
+      this.ordersByTable.delete(stored.tableId);
+      const moved: Order = { ...stored, tableId: destinationTableId, version: expectedVersion + 1 };
+      this.ordersByTable.set(destinationTableId, moved);
+      return moved;
+    });
+  }
+
   async deleteEmpty(orderId: string, expectedVersion: number): Promise<void> {
     return simulateLatency(() => {
       const stored = [...this.ordersByTable.values()].find((order) => order.id === orderId);

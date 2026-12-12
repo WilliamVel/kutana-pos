@@ -35,6 +35,7 @@ describe("OrderingController", () => {
       findByTable: vi.fn(),
       listAll: vi.fn(),
       save: vi.fn(),
+      moveToTable: vi.fn(),
     };
     const tables = {
       listAll: vi.fn(),
@@ -127,6 +128,33 @@ describe("OrderingController", () => {
     expect(orders.save.mock.invocationCallOrder[0]!).toBeLessThan(
       orderEvents.publish.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it("moves an order and publishes the moved snapshot after persistence", async () => {
+    const { controller, orders, orderEvents } = controllerWithMocks();
+    const movedOrder = { ...order, tableId: "table-destination", version: 4 };
+    orders.moveToTable.mockResolvedValue(movedOrder);
+
+    await expect(controller.moveOrderToTable("order-route", {
+      destinationTableId: "table-destination",
+      expectedVersion: 3,
+    })).resolves.toEqual(movedOrder);
+
+    expect(orders.moveToTable).toHaveBeenCalledWith("order-route", "table-destination", 3);
+    expect(orderEvents.publish).toHaveBeenCalledWith(expect.objectContaining({
+      type: "order.updated", tableId: "table-destination", payload: movedOrder,
+    }));
+  });
+
+  it("does not publish when the move is rejected", async () => {
+    const { controller, orders, orderEvents } = controllerWithMocks();
+    orders.moveToTable.mockRejectedValue(new Error("Destination table is not available"));
+
+    await expect(controller.moveOrderToTable("order-route", {
+      destinationTableId: "table-destination",
+      expectedVersion: 3,
+    })).rejects.toThrow("not available");
+    expect(orderEvents.publish).not.toHaveBeenCalled();
   });
 
   it("exposes one global SSE stream for order events", () => {

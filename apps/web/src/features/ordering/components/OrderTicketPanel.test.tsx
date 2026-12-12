@@ -46,7 +46,7 @@ describe("OrderTicketPanel", () => {
     expect(screen.getByText("$13.50")).toBeInTheDocument(); // subtotal
     expect(screen.getByText("Subtotal de la orden")).toBeInTheDocument();
     expect(screen.getByText("$1.62")).toBeInTheDocument(); // tax — persisted at sale time, not recomputed
-    expect(screen.getAllByText("$15.12").length).toBe(2); // total and balance
+    expect(screen.getAllByText("$15.12").length).toBe(3); // tab, total, and balance
     expect(screen.queryByText("Pendiente")).not.toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "Resumen de orden para Table 1" }),
@@ -70,14 +70,14 @@ describe("OrderTicketPanel", () => {
       />,
     );
 
-    expect(screen.getByRole("tab", { name: "Pendientes · 1" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: /Pendientes · 1.*\$7\.28/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
     expect(screen.getByRole("table", { name: "Productos pendientes" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Precio c/u" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Total pendiente" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Pagados · 2" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Pagados · 2.*\$7\.84/ })).toBeInTheDocument();
     expect(screen.getByText("Total de la orden")).toBeInTheDocument();
     expect(screen.getByText("Pagado")).toBeInTheDocument();
     expect(screen.getByText("Saldo pendiente")).toBeInTheDocument();
@@ -101,11 +101,25 @@ describe("OrderTicketPanel", () => {
         sections={[
           {
             label: "Bebidas" as const,
-            lines: [{ ...LINES[0]!, quantity: 3, paymentSegment: "paid" as const }],
+            lines: [
+              {
+                ...LINES[0]!,
+                quantity: 3,
+                settlementTotalCents: 1050,
+                paymentSegment: "paid" as const,
+              },
+            ],
           },
           {
             label: "Bebidas" as const,
-            lines: [{ ...LINES[0]!, quantity: 4, paymentSegment: "pending" as const }],
+            lines: [
+              {
+                ...LINES[0]!,
+                quantity: 4,
+                settlementTotalCents: 1400,
+                paymentSegment: "pending" as const,
+              },
+            ],
           },
         ]}
         subtotalCents={2450}
@@ -114,8 +128,8 @@ describe("OrderTicketPanel", () => {
       />,
     );
 
-    expect(screen.getByRole("tab", { name: "Pagados · 3" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Pendientes · 4" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Pagados · 3.*\$10\.50/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Pendientes · 4.*\$14\.00/ })).toBeInTheDocument();
   });
 
   it("resets to pending when no paid rows remain", () => {

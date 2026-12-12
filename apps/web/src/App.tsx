@@ -19,6 +19,7 @@ import { RegisterWorkspace } from "./features/ordering/components/RegisterWorksp
 import workspaceStyles from "./features/ordering/components/RegisterWorkspace.module.css";
 import { AddItemContainer } from "./features/ordering/containers/AddItemContainer.js";
 import { NewOrderContainer } from "./features/ordering/containers/NewOrderContainer.js";
+import { MoveOrderTableContainer } from "./features/ordering/containers/MoveOrderTableContainer.js";
 import { OrderTicketPanelContainer } from "./features/ordering/containers/OrderTicketPanelContainer.js";
 import type { SelectedProductLine } from "./features/ordering/components/OrderTicketPanel.js";
 import { OrdersOverviewContainer } from "./features/ordering/containers/OrdersOverviewContainer.js";
@@ -49,6 +50,7 @@ export function App(): JSX.Element {
   const screen =
     session && !canAccessScreen(requestedScreen, session.role) ? "register" : requestedScreen;
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [selectedTableLabel, setSelectedTableLabel] = useState<string | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedOrderReady, setSelectedOrderReady] = useState(false);
   const [selectedOrderListReady, setSelectedOrderListReady] = useState(false);
@@ -66,6 +68,7 @@ export function App(): JSX.Element {
   const [pendingCreatedTableId, setPendingCreatedTableId] = useState<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isChangePinOpen, setIsChangePinOpen] = useState(false);
+  const [isChangeTableOpen, setIsChangeTableOpen] = useState(false);
 
   const resetCenter = (): void => {
     setSelectedOrderId(null);
@@ -193,7 +196,7 @@ export function App(): JSX.Element {
   let splitOverlay: JSX.Element | null = null;
   const renderOrderTicketPanel = (selectionMode: boolean): JSX.Element => (
     <OrderTicketPanelContainer
-      key={`${selectedTableId}:${selectedOrderId ?? ""}:${selectionMode ? "selection" : "account"}`}
+      key={`${selectedTableId}:${selectedOrderId ?? ""}:${ordersReloadKey}:${selectionMode ? "selection" : "account"}`}
       tableId={selectedTableId!}
       selectionMode={selectionMode}
       selectedProducts={selectedProductLines}
@@ -497,6 +500,8 @@ export function App(): JSX.Element {
                   }
                 }}
                 onNewOrder={() => setNewOrderRequest((request) => request + 1)}
+                onTableRenamed={() => setOrdersReloadKey((key) => key + 1)}
+                onSelectedTableLabelChange={setSelectedTableLabel}
                 onOrderRemoved={() => {
                   resetCenter();
                   setSelectedTableId(null);
@@ -524,11 +529,28 @@ export function App(): JSX.Element {
             productSelectionMode ? "Seleccionar productos para cobrar" : "Dividir cuenta"
           }
           onCloseOverlay={productSelectionMode ? closeProductSelection : resetCenter}
+          tableChangeDialog={
+            isChangeTableOpen && selectedTableId && selectedTableLabel ? (
+              <MoveOrderTableContainer
+                tableId={selectedTableId}
+                tableLabel={selectedTableLabel}
+                onMoved={(table) => {
+                  setIsChangeTableOpen(false);
+                  setSelectedTableLabel(table.label);
+                  selectTable(table.id);
+                  setOrdersReloadKey((key) => key + 1);
+                }}
+              />
+            ) : null
+          }
+          onCloseTableChange={() => setIsChangeTableOpen(false)}
           listLocked={centerView === "assignment" || productSelectionMode}
           railHidden={
             Boolean(selectedTableId) && (centerView !== "account" || productSelectionMode)
           }
           selectedTableId={selectedTableId}
+          selectedTableLabel={selectedTableLabel}
+          onChangeTable={() => setIsChangeTableOpen(true)}
           rail={
             selectedTableId && centerView === "account" ? (
               <AddItemContainer tableId={selectedTableId} />

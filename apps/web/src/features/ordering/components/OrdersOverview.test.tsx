@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { OrdersOverview, type OrdersOverviewRow } from "./OrdersOverview.js";
 
@@ -64,6 +64,50 @@ describe("OrdersOverview", () => {
       "aria-pressed",
       "false",
     );
+  });
+
+  it("renames the selected active table from its card", () => {
+    const onRenameTable = vi.fn().mockResolvedValue(undefined);
+    render(
+      <OrdersOverview
+        rows={ROWS}
+        selectedTableId="table-1"
+        onSelectTable={vi.fn()}
+        onRenameTable={onRenameTable}
+      />,
+    );
+
+    expect(screen.getAllByRole("button", { name: "Renombrar mesa seleccionada" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Renombrar mesa seleccionada" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Renombrar mesa" });
+    const input = within(dialog).getByLabelText("Nombre de la mesa");
+    expect(input).toHaveValue("Table 1");
+    fireEvent.change(input, { target: { value: "Terraza" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+
+    expect(onRenameTable).toHaveBeenCalledWith("table-1", "Terraza");
+  });
+
+  it("keeps the empty-order delete action accessible beside the rename action", () => {
+    const onRemoveEmptyOrder = vi.fn();
+    render(
+      <OrdersOverview
+        rows={[{ ...ROWS[0]!, itemCount: 0 }]}
+        selectedTableId="table-1"
+        onSelectTable={vi.fn()}
+        onRenameTable={vi.fn()}
+        onRemoveEmptyOrder={onRemoveEmptyOrder}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Renombrar mesa seleccionada" })).toBeInTheDocument();
+    const removeButton = screen.getByRole("button", {
+      name: "Eliminar orden vacía de Table 1",
+    });
+    fireEvent.click(removeButton);
+
+    expect(onRemoveEmptyOrder).toHaveBeenCalledWith("table-1");
   });
 
   it("preserves long labels for assistive technology and the hover tooltip", () => {

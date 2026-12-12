@@ -39,6 +39,7 @@ import {
   sectionizeOrderTicketLines,
   type VisualProductMetadata,
 } from "../visual-ordering.js";
+import { countPendingOrderUnits } from "../pending-order-count.js";
 
 const STATUS_MAP: Record<DomainOrderStatus, OrderStatus> = {
   active: "active",
@@ -253,21 +254,25 @@ export function OrderTicketPanelContainer({
         setAccounts(foundAccounts);
         setCustomers(allCustomers);
         setAccountAllocations(foundAllocations);
-        setAccountPaidById(
-          Object.fromEntries(
-            foundAccounts.map((account, index) => [
-              account.id,
-              paymentsByAccount[index]?.reduce((sum, payment) => sum + payment.amountCents, 0) ?? 0,
-            ]),
-          ),
+        const paidCentsByAccountId = new Map(
+          foundAccounts.map((account, index) => [
+            account.id,
+            paymentsByAccount[index]?.reduce((sum, payment) => sum + payment.amountCents, 0) ?? 0,
+          ]),
         );
+        setAccountPaidById(Object.fromEntries(paidCentsByAccountId));
         setLoadState("ready");
         window.dispatchEvent(
           new CustomEvent("kutana.order.updated", {
             detail: {
               orderId: foundOrder.id,
               tableId,
-              orderCount: foundOrder.lineItems.reduce((sum, line) => sum + line.quantity, 0),
+              orderCount: countPendingOrderUnits(
+                foundOrder,
+                foundAccounts,
+                foundAllocations,
+                paidCentsByAccountId,
+              ),
             },
           }),
         );

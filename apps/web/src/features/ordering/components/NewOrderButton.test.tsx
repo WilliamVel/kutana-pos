@@ -27,6 +27,69 @@ describe("NewOrderButton", () => {
     expect(onSelectTable).toHaveBeenCalledWith("table-5");
   });
 
+  it("opens a responsive modal and renames a free table", async () => {
+    const onRenameTable = vi.fn().mockResolvedValue(undefined);
+    render(
+      <NewOrderButton
+        freeTables={FREE}
+        onSelectTable={vi.fn()}
+        onRenameTable={onRenameTable}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Nueva orden" }));
+    fireEvent.click(screen.getByRole("button", { name: "Renombrar Table 4" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Renombrar mesa" });
+    const input = within(dialog).getByLabelText("Nombre de la mesa");
+    expect(input).toHaveValue("Table 4");
+    expect(input).toHaveFocus();
+
+    fireEvent.change(input, { target: { value: "Terraza 1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+
+    expect(onRenameTable).toHaveBeenCalledWith("table-4", "Terraza 1");
+  });
+
+  it("opens a confirmation modal before removing a free table", () => {
+    const onRemoveTable = vi.fn();
+    render(
+      <NewOrderButton
+        freeTables={FREE}
+        onSelectTable={vi.fn()}
+        onRemoveTable={onRemoveTable}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Nueva orden" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar Table 4" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Eliminar mesa" });
+    expect(dialog).toHaveTextContent('¿Eliminar "Table 4"?');
+    expect(onRemoveTable).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Eliminar" }));
+    expect(onRemoveTable).toHaveBeenCalledWith("table-4");
+  });
+
+  it("does not remove a free table when confirmation is cancelled", () => {
+    const onRemoveTable = vi.fn();
+    render(
+      <NewOrderButton
+        freeTables={FREE}
+        onSelectTable={vi.fn()}
+        onRemoveTable={onRemoveTable}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Nueva orden" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar Table 4" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(onRemoveTable).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "Eliminar mesa" })).not.toBeInTheDocument();
+  });
+
   it("shows an empty note when no tables are free", () => {
     render(<NewOrderButton freeTables={[]} onSelectTable={vi.fn()} onCreateTable={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Nueva orden" }));

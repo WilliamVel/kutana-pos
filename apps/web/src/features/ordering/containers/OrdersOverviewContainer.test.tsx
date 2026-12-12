@@ -101,6 +101,25 @@ describe("OrdersOverviewContainer", () => {
     });
   });
 
+  it("persists a new name from the selected active-order card", async () => {
+    const ports = buildMockPorts();
+    render(
+      <PortsProvider value={ports}>
+        <OrdersOverviewContainer selectedTableId="table-1" onSelectTable={vi.fn()} />
+      </PortsProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText("Table 1")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Renombrar mesa seleccionada" }));
+    fireEvent.change(screen.getByLabelText("Nombre de la mesa"), {
+      target: { value: "Terraza" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(screen.getByText("Terraza")).toBeInTheDocument());
+    expect((await ports.tables.findById("table-1"))?.label).toBe("Terraza");
+  });
+
   it("calls onSelectTable with the real table id when a row is clicked", async () => {
     const ports = buildMockPorts();
     const onSelectTable = vi.fn();

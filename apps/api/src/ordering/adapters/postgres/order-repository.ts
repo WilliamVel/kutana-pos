@@ -152,6 +152,65 @@ export class PostgresOrderRepository implements OrderRepository {
     }
   }
 
+  async moveToTable(orderId: string, destinationTableId: string, expectedVersion: number): Promise<Order> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const existing = await client.query<OrderRow>(
+        "SELECT id, table_id, status, opened_at, closed_at, customer_id, version FROM orders WHERE id = $1 FOR UPDATE",
+        [orderId],
+      );
+      const order = existing.rows[0];
+      if (!order) throw new Error(`Order ${orderId} not found`);
+      if (order.version !== expectedVersion) {
+        throw new ConflictError<Order>(
+          `Order ${orderId} version conflict: expected ${expectedVersion}, stored ${order.version}`,
+          mapOrder(order, await selectItems(client, orderId)),
+        );
+      }
+      if (order.status !== "active") throw new Error(`Order ${orderId} is not active`);
+      if (order.table_id === destinationTableId) throw new Error(`Destination table ${destinationTableId} is invalid`);
+
+      const tables = await client.query<{ id: string; status: string; current_order_id: string | null }>(
+        "SELECT id, status, current_order_id FROM restaurant_tables WHERE id IN ($1, $2) ORDER BY id FOR UPDATE",
+        [order.table_id, destinationTableId],
+      );
+      const source = tables.rows.find((table) => table.id === order.table_id);
+      const destination = tables.rows.find((table) => table.id === destinationTableId);
+      if (!destination || destination.status !== "free" || destination.current_order_id !== null) {
+        throw new Error(`Destination table ${destinationTableId} is not available`);
+      }
+      if (!source || source.current_order_id !== orderId) {
+        throw new ConflictError<Order>(
+          `Order ${orderId} is no longer assigned to its table`,
+          mapOrder(order, await selectItems(client, orderId)),
+        );
+      }
+
+      const saved = await client.query<OrderRow>(
+        `UPDATE orders SET table_id = $1, version = version + 1 WHERE id = $2
+         RETURNING id, table_id, status, opened_at, closed_at, customer_id, version`,
+        [destinationTableId, orderId],
+      );
+      await client.query(
+        "UPDATE restaurant_tables SET status = 'free', current_order_id = NULL, version = version + 1 WHERE id = $1",
+        [order.table_id],
+      );
+      await client.query(
+        "UPDATE restaurant_tables SET status = 'active', current_order_id = $1, version = version + 1 WHERE id = $2",
+        [orderId, destinationTableId],
+      );
+      const items = await selectItems(client, orderId);
+      await client.query("COMMIT");
+      return mapOrder(saved.rows[0]!, items);
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async deleteEmpty(orderId: string, expectedVersion: number): Promise<void> {
     const client = await this.pool.connect();
     try {

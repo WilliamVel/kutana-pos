@@ -176,10 +176,9 @@ export function AddItemPanel({
       {additionFeedback.length > 0 ? (
         <div className={styles.successSlot}>
           <div className={styles.success} role="status" aria-live="polite">
-            <span>
-              {additionFeedback.length === 1
-                ? `Producto agregado: ${additionFeedback[0]?.productName ?? "Producto"}`
-                : `${additionFeedback.length} productos agregados`}
+            <Icon name="check" size={22} />
+            <span className={styles.successMessage}>
+              {additionFeedback.map(({ productName }) => productName).join(" · ")}
             </span>
             <button
               type="button"

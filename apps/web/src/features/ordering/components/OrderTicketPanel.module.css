@@ -313,8 +313,24 @@
   cursor: pointer;
 }
 .productFilters button {
+  display: flex;
   flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
   text-align: center;
+}
+.productFilterLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.productFilterAmount {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .productFilters button:focus-visible,
 .paymentFilters button:focus-visible {
@@ -603,6 +619,14 @@
 .closeModalButton:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+@media (max-width: 30rem) {
+  .productFilters button {
+    gap: 0.2rem;
+    padding-right: 0.35rem;
+    padding-left: 0.35rem;
+    font-size: 0.875rem;
+  }
 }
 @media (max-width: 42rem) {
   .selectionRow {

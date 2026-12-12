@@ -2,8 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Toaster, toast } from "sonner";
 import { afterEach, describe, expect, it } from "vitest";
 import { createProduct } from "@kutana/shared/catalog/model/product.js";
+import { createAccountLineAllocation, createPersonalAccount } from "@kutana/shared/billing/model/personal-account.js";
 import { markPaid } from "@kutana/shared/ordering/model/order.js";
-import { removeLineItem } from "@kutana/shared/ordering/services/line-item-service.js";
+import { addLineItem, removeLineItem } from "@kutana/shared/ordering/services/line-item-service.js";
+import type { PaymentMethodCode } from "@kutana/shared/payments/model/payment-method-registry.js";
 import { PortsProvider } from "../../../composition/PortsProvider.js";
 import { buildMockPorts } from "../../../composition/mock.js";
 import { AddItemContainer } from "./AddItemContainer.js";
@@ -12,6 +14,69 @@ describe("AddItemContainer", () => {
   afterEach(() => {
     act(() => toast.dismiss());
   });
+  it("publishes only pending units on initial load, add, and undo", async () => {
+    const ports = buildMockPorts();
+    await seedOrderableProduct(ports);
+    const current = await ports.orders.findByTable("table-2");
+    if (!current) throw new Error("expected a seeded order for table-2");
+    const initial = addLineItem(current, {
+      productId: "product-blonde-1000",
+      nameSnapshot: "Blonde Ale 1000ml",
+      unitPriceCents: 800,
+      taxRateBp: 1200,
+      quantity: 2,
+      pourSizeMl: 1000,
+    });
+    await ports.orders.save(initial, current.version);
+    const expectedPendingCount =
+      initial.lineItems.reduce((sum, line) => sum + line.quantity, 0) - 1;
+    const account = createPersonalAccount({
+      id: "paid-account",
+      orderId: initial.id,
+      freeName: "Paid account",
+    });
+    const allocation = createAccountLineAllocation({
+      accountId: account.id,
+      lineItemId: initial.lineItems[0]!.id,
+      quantity: 1,
+    });
+    await ports.personalAccounts.save({ ...account, status: "paid" }, [allocation], account.version);
+    await ports.payments.record({
+      id: "paid-account-payment",
+      target: { kind: "personal_account", accountId: account.id },
+      methodCode: "CASH" as PaymentMethodCode,
+      amountCents: Math.round(initial.lineItems[0]!.totalCents / initial.lineItems[0]!.quantity),
+      tenderedCents: null,
+      changeCents: null,
+      recordedAt: "2025-01-01T00:00:00.000Z",
+    });
+
+    const counts: number[] = [];
+    const onUpdated = (event: Event) => {
+      counts.push((event as CustomEvent<{ orderCount: number }>).detail.orderCount);
+    };
+    window.addEventListener("kutana.order.updated", onUpdated);
+    try {
+      render(
+        <PortsProvider value={ports}>
+          <Toaster />
+          <AddItemContainer tableId="table-2" />
+        </PortsProvider>,
+      );
+
+      await waitFor(() => expect(counts.at(-1)).toBe(expectedPendingCount));
+      const add = await screen.findByRole("button", { name: "Agregar Blonde Ale 1000ml" });
+      await waitFor(() => expect(add).not.toBeDisabled());
+      fireEvent.click(add);
+      await waitFor(() => expect(counts.at(-1)).toBe(expectedPendingCount + 1));
+
+      fireEvent.click(await screen.findByRole("button", { name: "Deshacer última adición" }));
+      await waitFor(() => expect(counts.at(-1)).toBe(expectedPendingCount));
+    } finally {
+      window.removeEventListener("kutana.order.updated", onUpdated);
+    }
+  });
+
   it("adds the chosen product and quantity as a new line item on the table's order", async () => {
     const ports = buildMockPorts();
     await seedOrderableProduct(ports);
@@ -77,7 +142,7 @@ describe("AddItemContainer", () => {
       await waitFor(() =>
         expect(screen.getByRole("button", { name: "Deshacer lote" })).toBeInTheDocument(),
       );
-      expect(await screen.findByText("2 productos agregados")).toBeInTheDocument();
+      expect(await screen.findByText("Blonde Ale 1000ml · Blonde Ale 1000ml")).toBeInTheDocument();
       const before = await ports.orders.findByTable("table-2");
       expect(before?.lineItems.filter((line) => line.productId === "product-blonde-1000")).toHaveLength(2);
       const batchUndo = screen.getByRole("button", { name: "Deshacer lote" });

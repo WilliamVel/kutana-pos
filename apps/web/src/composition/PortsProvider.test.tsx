@@ -35,6 +35,16 @@ function makeFakePorts(overrides: Partial<Ports> = {}): Ports {
       findByTable: async () => null,
       listAll: async () => [],
       save: async (order) => order,
+      moveToTable: async (orderId, destinationTableId, expectedVersion) => ({
+        id: orderId,
+        tableId: destinationTableId,
+        status: "active",
+        lineItems: [],
+        openedAt: "2025-01-01T00:00:00.000Z",
+        closedAt: null,
+        customerId: null,
+        version: expectedVersion + 1,
+      }),
       deleteEmpty: async () => {},
     } as Ports["orders"],
     tables: {

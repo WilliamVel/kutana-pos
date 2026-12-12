@@ -60,6 +60,36 @@ describe.skipIf(!databaseAvailable)("PostgreSQL ordering adapters", () => {
     expect((await tables.listAll()).map((item) => item.id)).toContain(table.id);
   });
 
+  it("moves a complete order atomically and updates both table occupancies", async () => {
+    const order = createOrder({ id: "order-move", tableId: "table-1" });
+    const item = createLineItem({
+      id: "line-move", orderId: order.id, productId: "00000000-0000-0000-0000-000000000001",
+      nameSnapshot: "Coffee", unitPriceCents: 300, quantity: 2, taxRateBp: 1000,
+    });
+    const saved = await orders.save({ ...order, lineItems: [item] }, order.version);
+    await tables.save({ ...(await tables.findById("table-1"))!, status: "active", currentOrderId: order.id }, 1);
+
+    const moved = await orders.moveToTable(order.id, "table-2", saved.version);
+
+    expect(moved.tableId).toBe("table-2");
+    expect(moved.lineItems).toEqual(saved.lineItems);
+    expect((await tables.findById("table-1"))?.currentOrderId).toBeNull();
+    expect((await tables.findById("table-1"))?.status).toBe("free");
+    expect((await tables.findById("table-2"))?.currentOrderId).toBe(order.id);
+    expect((await tables.findById("table-2"))?.status).toBe("active");
+  });
+
+  it("rejects unavailable or closed order moves without changing state", async () => {
+    const order = await orders.save(createOrder({ id: "order-blocked", tableId: "table-1" }), 1);
+    await tables.save({ ...(await tables.findById("table-1"))!, status: "active", currentOrderId: order.id }, 1);
+    await tables.save({ ...(await tables.findById("table-2"))!, status: "active", currentOrderId: "other-order" }, 1);
+    await expect(orders.moveToTable(order.id, "table-2", order.version)).rejects.toThrow("not available");
+    expect((await orders.findByTable("table-1"))?.id).toBe(order.id);
+
+    const closed = await orders.save({ ...createOrder({ id: "order-closed", tableId: "table-3" }), status: "paid", closedAt: "2025-01-01T00:00:00.000Z" }, 1);
+    await expect(orders.moveToTable(closed.id, "table-4", closed.version)).rejects.toThrow("not active");
+  });
+
   it("rejects stale table writes with the current snapshot", async () => {
     const table = createTable({ id: "table-lock", label: "Lock" });
     const first = await tables.save(table, table.version);

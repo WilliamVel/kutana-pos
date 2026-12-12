@@ -249,6 +249,7 @@
 }
 
 .success {
+  position: relative;
   display: flex;
   width: 100%;
   max-width: 100%;
@@ -258,7 +259,7 @@
   gap: 0.5rem;
   margin: 0;
   padding: 0.35rem 0.45rem 0.35rem 0.7rem;
-  overflow: hidden;
+  overflow: visible;
   border-radius: 0.75rem;
   background: var(--action-secondary-bg);
   color: var(--action-secondary-fg);
@@ -269,11 +270,14 @@
   animation: toast-in 180ms ease-out both;
 }
 
-.success > span:first-child {
+.success > svg {
+  flex: 0 0 auto;
+}
+
+.successMessage {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .success .undoAction {
@@ -341,17 +345,17 @@
 
   .successSlot {
     position: sticky;
-    top: calc(4.25rem + env(safe-area-inset-top) + 0.5rem);
-    z-index: 5;
+    top: calc(8.75rem + env(safe-area-inset-top) + 0.5rem);
+    z-index: 35;
   }
 
   .success {
     position: relative;
     top: auto;
-    z-index: 5;
+    z-index: 35;
     min-height: 2.75rem;
     margin-block: 0.1rem;
-    padding-block: 0.25rem;
+    padding-block: 0.5rem;
     background: color-mix(in srgb, var(--action-secondary-bg) 96%, transparent);
   }
 

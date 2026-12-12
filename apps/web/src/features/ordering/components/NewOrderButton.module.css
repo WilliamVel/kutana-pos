@@ -7,6 +7,130 @@
 .sheetBackdrop {
   margin-top: var(--space-3);
 }
+.confirmBackdrop {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgb(0 0 0 / 48%);
+}
+.confirmModal {
+  width: min(100%, 32rem);
+  padding: var(--space-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+}
+.confirmHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.confirmModal h2,
+.confirmModal > p {
+  margin: 0;
+}
+.confirmModal h2 {
+  font-size: 1.2rem;
+}
+.confirmModal > p {
+  margin-top: var(--space-3);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.confirmClose {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 2.75rem;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+.confirmCancel,
+.confirmDelete {
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.confirmCancel {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+.confirmDelete,
+.renameSave {
+  border: 1px solid var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--text-on-action);
+}
+.renameForm {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.renameForm label {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.renameForm input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+}
+.renameError {
+  margin: 0;
+  color: var(--danger-strong, var(--text-primary));
+  font-size: 0.85rem;
+}
+.renameSave {
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.renameSave:disabled,
+.confirmCancel:disabled,
+.confirmClose:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.confirmClose:focus-visible,
+.confirmCancel:focus-visible,
+.confirmDelete:focus-visible,
+.renameForm input:focus-visible,
+.renameSave:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 .sheet {
   padding: var(--space-3);
   border: 1px solid var(--border-subtle);
@@ -286,9 +410,43 @@
     margin-top: 0.4rem;
     overflow-x: auto;
   }
-  .chip {
+  .tableChip {
+    display: inline-flex;
     flex: 0 0 auto;
+    align-items: stretch;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.65rem;
+    background: var(--surface-raised);
+  }
+  .chip {
+    min-height: 2.75rem;
     padding: 0 0.75rem;
+    border: 0;
+    border-radius: 0;
+  }
+  .renameTableButton,
+  .removeTableButton {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-left: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .renameTableButton:hover,
+  .renameTableButton:focus-visible,
+  .removeTableButton:hover,
+  .removeTableButton:focus-visible {
+    background: var(--surface-sunken);
+    color: var(--text-primary);
   }
   .message {
     margin: 0.45rem 0 0;
@@ -346,6 +504,16 @@
   .createRow > button {
     width: 100%;
   }
+
+  .confirmModal {
+    padding: 1.25rem;
+  }
+  .confirmActions {
+    flex-direction: column-reverse;
+  }
+  .confirmActions button {
+    width: 100%;
+  }
 }
 
 @keyframes newOrderSheetIn {
@@ -398,6 +566,8 @@
   .modeButton:focus-visible,
   .createInput:focus-visible,
   .chip:focus-visible,
+  .renameTableButton:focus-visible,
+  .removeTableButton:focus-visible,
   .createButton:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
@@ -569,12 +739,21 @@
     padding: 0.125rem;
   }
 
-  .chip {
-    min-height: 2.625rem;
-    padding: 0 var(--space-4);
+  .tableChip {
+    display: inline-flex;
+    align-items: stretch;
+    overflow: hidden;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-pill);
     background: var(--surface-sunken);
+  }
+
+  .chip {
+    min-height: 2.625rem;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--text-primary);
     font: inherit;
     font-size: 0.9rem;
@@ -583,12 +762,39 @@
     cursor: pointer;
   }
 
-  .chip:hover {
+  .tableChip:hover {
     border-color: var(--border-strong);
     background: var(--surface-page);
   }
-  .chip:active {
+  .chip:active,
+  .renameTableButton:active,
+  .removeTableButton:active {
     transform: translateY(1px);
+  }
+
+  .renameTableButton,
+  .removeTableButton {
+    display: grid;
+    place-items: center;
+    width: 2.625rem;
+    min-height: 2.625rem;
+    padding: 0;
+    border: 0;
+    border-left: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .renameTableButton:hover,
+  .renameTableButton:focus-visible,
+  .removeTableButton:hover,
+  .removeTableButton:focus-visible {
+    background: var(--surface-active);
+    color: var(--text-primary);
   }
 
   .message,

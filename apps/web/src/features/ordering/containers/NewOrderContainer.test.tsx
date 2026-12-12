@@ -21,6 +21,28 @@ describe("NewOrderContainer", () => {
     expect(screen.queryByText("Table 1")).not.toBeInTheDocument();
   });
 
+  it("renames a free table and keeps it available", async () => {
+    const ports = buildMockPorts();
+    render(
+      <PortsProvider value={ports}>
+        <NewOrderContainer onCreated={vi.fn()} />
+      </PortsProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Nueva orden" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Renombrar Table 4" }));
+    fireEvent.change(screen.getByLabelText("Nombre de la mesa"), {
+      target: { value: "Terraza 1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Terraza 1" })).toBeInTheDocument());
+    const table = await ports.tables.findById("table-4");
+    expect(table?.label).toBe("Terraza 1");
+    expect(table?.status).toBe("free");
+    expect(table?.currentOrderId).toBeNull();
+  });
+
   it("creates an empty order, occupies the table, and reports the table id", async () => {
     const ports = buildMockPorts();
     const onCreated = vi.fn();

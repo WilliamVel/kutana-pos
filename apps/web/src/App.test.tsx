@@ -34,6 +34,28 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Inventario" })).toBeInTheDocument();
   });
 
+  it("updates the product layout title after renaming the selected table", async () => {
+    renderApp(
+      <PortsProvider value={buildMockPorts()}>
+        <App />
+      </PortsProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Usuario"), { target: { value: "Mina" } });
+    fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Table 1/ }));
+    expect(await screen.findByRole("heading", { name: "Table 1" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Renombrar mesa seleccionada" }));
+    fireEvent.change(screen.getByLabelText("Nombre de la mesa"), {
+      target: { value: "Terraza" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(await screen.findByRole("heading", { name: "Terraza" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Table 1" })).not.toBeInTheDocument();
+  });
+
   it("opens and dismisses the split-payment menu with keyboard focus restoration", async () => {
     renderApp(
       <PortsProvider value={buildMockPorts()}>

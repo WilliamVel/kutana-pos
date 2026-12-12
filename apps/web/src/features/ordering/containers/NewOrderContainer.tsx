@@ -83,6 +83,25 @@ export function NewOrderContainer({
     await createOrderForTable(savedTable);
   }
 
+  async function renameFreeTable(tableId: string, label: string): Promise<void> {
+    const normalizedLabel = label.trim().toLocaleLowerCase();
+    const allTables = await tables.listAll();
+    const duplicate = allTables.some(
+      (table) =>
+        table.id !== tableId && table.label.trim().toLocaleLowerCase() === normalizedLabel,
+    );
+    if (duplicate) throw new Error("Ya existe otra mesa con ese nombre.");
+
+    const table = allTables.find((candidate) => candidate.id === tableId);
+    if (!table || table.status !== "free" || table.currentOrderId) {
+      throw new Error("Solo se pueden renombrar mesas libres.");
+    }
+
+    await tables.save({ ...table, label: label.trim() }, table.version);
+    await loadFreeTables();
+    setMessage(null);
+  }
+
   async function removeFreeTable(tableId: string): Promise<void> {
     try {
       const table = await tables.findById(tableId);
@@ -98,6 +117,7 @@ export function NewOrderContainer({
   return (
     <NewOrderButton
       freeTables={freeTables.map((table) => ({ id: table.id, label: table.label }))}
+      onRenameTable={(tableId, label) => renameFreeTable(tableId, label)}
       onRemoveTable={(tableId) => void removeFreeTable(tableId)}
       onSelectTable={(tableId) => {
         const table = freeTables.find((candidate) => candidate.id === tableId);

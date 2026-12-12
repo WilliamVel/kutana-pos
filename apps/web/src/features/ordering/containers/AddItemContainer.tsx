@@ -6,9 +6,12 @@ import {
   useCategories,
   useOrderEvents,
   useOrders,
+  usePayments,
+  usePersonalAccounts,
   useProducts,
 } from "../../../composition/PortsProvider.js";
 import { AddItemPanel, type AdditionReceipt, type AddItemPanelProduct } from "../components/AddItemPanel.js";
+import { countPendingOrderUnits } from "../pending-order-count.js";
 
 export interface AddItemContainerProps {
   readonly tableId: string;
@@ -26,12 +29,44 @@ export function AddItemContainer({ tableId }: AddItemContainerProps): JSX.Elemen
   const categories = useCategories();
   const products = useProducts();
   const orders = useOrders();
+  const personalAccounts = usePersonalAccounts();
+  const payments = usePayments();
   const events = useOrderEvents();
 
   const [catalog, setCatalog] = useState<AddItemPanelProduct[]>([]);
   const [categoryNames, setCategoryNames] = useState<string[]>([]);
   const [order, setOrder] = useState<Order | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
+
+  async function pendingUnitCount(current: Order): Promise<number> {
+    const [accounts, allocations] = await Promise.all([
+      personalAccounts.listByOrder(current.id),
+      personalAccounts.listAllocationsByOrder(current.id),
+    ]);
+    const accountPayments = await Promise.all(
+      accounts.map((account) =>
+        payments.listByTarget({ kind: "personal_account", accountId: account.id }),
+      ),
+    );
+    const paidCentsByAccountId = new Map(
+      accounts.map((account, index) => [
+        account.id,
+        accountPayments[index]?.reduce((sum, payment) => sum + payment.amountCents, 0) ?? 0,
+      ]),
+    );
+    return countPendingOrderUnits(current, accounts, allocations, paidCentsByAccountId);
+  }
+
+  async function publishOrderUpdated(current: Order | null, productCount: number): Promise<void> {
+    window.dispatchEvent(new CustomEvent("kutana.order.updated", {
+      detail: {
+        orderId: current?.id,
+        tableId,
+        orderCount: current ? await pendingUnitCount(current) : 0,
+        productCount,
+      },
+    }));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -60,21 +95,14 @@ export function AddItemContainer({ tableId }: AddItemContainerProps): JSX.Elemen
       const found = await orders.findByTable(tableId);
       if (cancelled) return;
       setOrder(found);
-      window.dispatchEvent(new CustomEvent("kutana.order.updated", {
-        detail: {
-          orderId: found?.id,
-          tableId,
-          orderCount: found?.lineItems.reduce((sum, line) => sum + line.quantity, 0) ?? 0,
-          productCount: cats.flatMap((_, index) => perCat[index] ?? []).length,
-        },
-      }));
+      await publishOrderUpdated(found, cats.flatMap((_, index) => perCat[index] ?? []).length);
     }
 
     void load();
     return () => {
       cancelled = true;
     };
-  }, [tableId, categories, products, orders]);
+  }, [tableId, categories, products, orders, personalAccounts, payments]);
 
   const disabled = order === null || order.status === "paid";
 
@@ -101,7 +129,7 @@ export function AddItemContainer({ tableId }: AddItemContainerProps): JSX.Elemen
         detail: {
           orderId: saved.id,
           tableId,
-          orderCount: saved.lineItems.reduce((sum, line) => sum + line.quantity, 0),
+          orderCount: await pendingUnitCount(saved),
           productCount: catalog.length,
         },
       }));
@@ -144,7 +172,7 @@ export function AddItemContainer({ tableId }: AddItemContainerProps): JSX.Elemen
       detail: {
         orderId: saved.id,
         tableId,
-        orderCount: saved.lineItems.reduce((sum, line) => sum + line.quantity, 0),
+        orderCount: await pendingUnitCount(saved),
         productCount: catalog.length,
       },
     }));
