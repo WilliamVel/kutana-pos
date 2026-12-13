@@ -18,6 +18,7 @@ import {
   useOrderEvents,
   useOrders,
   usePayments,
+  useTickets,
   usePersonalAccounts,
   useProducts,
   useTables,
@@ -39,6 +40,7 @@ import {
   sectionizeOrderTicketLines,
   type VisualProductMetadata,
 } from "../visual-ordering.js";
+import { loadWholeTableTicketPaidCents } from "../whole-table-ticket.js";
 import { countPendingOrderUnits } from "../pending-order-count.js";
 
 const STATUS_MAP: Record<DomainOrderStatus, OrderStatus> = {
@@ -191,6 +193,7 @@ export function OrderTicketPanelContainer({
   const products = useProducts();
   const customersPort = useCustomers();
   const payments = usePayments();
+  const tickets = useTickets();
   const events = useOrderEvents();
 
   const [table, setTable] = useState<Table | null>(null);
@@ -198,6 +201,7 @@ export function OrderTicketPanelContainer({
   const [accounts, setAccounts] = useState<PersonalAccount[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [accountAllocations, setAccountAllocations] = useState<AccountLineAllocation[]>([]);
+  const [ticketPaidCents, setTicketPaidCents] = useState(0);
   const [accountPaidById, setAccountPaidById] = useState<Record<string, number>>({});
   const [metadataByProductId, setMetadataByProductId] = useState<
     ReadonlyMap<string, VisualProductMetadata>
@@ -232,14 +236,16 @@ export function OrderTicketPanelContainer({
           setCustomers([]);
           setAccountAllocations([]);
           setAccountPaidById({});
+          setTicketPaidCents(0);
           setLoadState("empty");
           return;
         }
 
-        const [foundAccounts, foundAllocations, allCustomers] = await Promise.all([
+        const [foundAccounts, foundAllocations, allCustomers, foundTicketPaidCents] = await Promise.all([
           personalAccounts.listByOrder(foundOrder.id),
           personalAccounts.listAllocationsByOrder(foundOrder.id),
           customersPort.listAll(),
+          loadWholeTableTicketPaidCents(foundOrder.id, tickets, payments),
         ]);
         const paymentsByAccount = await Promise.all(
           foundAccounts.map((account) =>
@@ -261,6 +267,7 @@ export function OrderTicketPanelContainer({
           ]),
         );
         setAccountPaidById(Object.fromEntries(paidCentsByAccountId));
+        setTicketPaidCents(foundTicketPaidCents);
         setLoadState("ready");
         window.dispatchEvent(
           new CustomEvent("kutana.order.updated", {
@@ -282,7 +289,7 @@ export function OrderTicketPanelContainer({
         setLoadState("error");
       }
     },
-    [customersPort, orders, payments, personalAccounts, tableId, tables],
+    [customersPort, orders, payments, personalAccounts, tableId, tables, tickets],
   );
 
   useEffect(() => {
@@ -584,9 +591,10 @@ export function OrderTicketPanelContainer({
   // never recomputed from the current catalog rate (spec: "Tax Persisted
   // at Sale Time").
   const taxCents = order.lineItems.reduce((sum, line) => sum + line.taxCents, 0);
+  const paidCents = accountPaidCents + ticketPaidCents;
   const totalCents = Math.max(
     0,
-    order.lineItems.reduce((sum, line) => sum + line.totalCents, 0) - accountPaidCents,
+    order.lineItems.reduce((sum, line) => sum + line.totalCents, 0) - paidCents,
   );
 
   return (
@@ -598,7 +606,7 @@ export function OrderTicketPanelContainer({
       subtotalCents={subtotalCents}
       taxCents={taxCents}
       totalCents={totalCents}
-      paidCents={accountPaidCents}
+      paidCents={paidCents}
       paidLineCount={paymentDetails.reduce((sum, line) => sum + line.paidQuantity, 0)}
       pendingLineCount={paymentDetails.reduce((sum, line) => sum + line.pendingQuantity, 0)}
       paymentDetails={paymentDetails}

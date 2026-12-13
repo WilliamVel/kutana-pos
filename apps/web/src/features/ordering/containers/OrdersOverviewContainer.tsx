@@ -10,7 +10,9 @@ import {
   usePayments,
   usePersonalAccounts,
   useTables,
+  useTickets,
 } from "../../../composition/PortsProvider.js";
+import { loadWholeTableTicketPaidCents } from "../whole-table-ticket.js";
 import { OrdersOverview, type OrdersOverviewRow } from "../components/OrdersOverview.js";
 import type { OrderStatus } from "../../../design-system/molecules/StatusPill.js";
 
@@ -36,16 +38,20 @@ async function toRow(
   order: Order | null,
   personalAccounts: ReturnType<typeof usePersonalAccounts>,
   payments: ReturnType<typeof usePayments>,
+  tickets: ReturnType<typeof useTickets>,
 ): Promise<OrdersOverviewRow | null> {
   if (!order || !isActiveVisibleOrder(order)) return null;
   const originalTotalCents = order.lineItems.reduce((sum, line) => sum + line.totalCents, 0);
-  const accounts = await personalAccounts.listByOrder(order.id);
+  const [accounts, ticketPaidCents] = await Promise.all([
+    personalAccounts.listByOrder(order.id),
+    loadWholeTableTicketPaidCents(order.id, tickets, payments),
+  ]);
   const accountPayments = await Promise.all(
     accounts.map((account) =>
       payments.listByTarget({ kind: "personal_account", accountId: account.id }),
     ),
   );
-  const paidCents = accountPayments.flat().reduce((sum, payment) => sum + payment.amountCents, 0);
+  const paidCents = accountPayments.flat().reduce((sum, payment) => sum + payment.amountCents, ticketPaidCents);
   return {
     tableId: table.id,
     tableLabel: table.label,
@@ -89,6 +95,7 @@ export function OrdersOverviewContainer({
   const orders = useOrders();
   const personalAccounts = usePersonalAccounts();
   const payments = usePayments();
+  const tickets = useTickets();
   const events = useOrderEvents();
 
   const [rows, setRows] = useState<OrdersOverviewRow[]>([]);
@@ -111,11 +118,11 @@ export function OrdersOverviewContainer({
       console.info("[orders] loading table", { tableId: table.id, label: table.label });
       const order = await orders.findByTable(table.id);
       console.info("[orders] table response", { tableId: table.id, order });
-      const row = await toRow(table, order, personalAccounts, payments);
+      const row = await toRow(table, order, personalAccounts, payments, tickets);
       console.info("[orders] row result", { tableId: table.id, row });
       return row;
     },
-    [orders, payments, personalAccounts],
+    [orders, payments, personalAccounts, tickets],
   );
 
   useEffect(() => {

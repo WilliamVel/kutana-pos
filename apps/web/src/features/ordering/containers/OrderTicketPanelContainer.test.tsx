@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Toaster, toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAccountLineAllocation, createPersonalAccount } from "@kutana/shared/billing/model/personal-account.js";
+import { createTicket } from "@kutana/shared/billing/model/ticket.js";
 import { addLineItem } from "@kutana/shared/ordering/services/line-item-service.js";
+import type { PaymentMethodCode } from "@kutana/shared/payments/model/payment-method-registry.js";
 import { PortsProvider } from "../../../composition/PortsProvider.js";
 import { buildMockPorts } from "../../../composition/mock.js";
 import {
@@ -11,7 +13,44 @@ import {
   OrderTicketPanelContainer,
 } from "./OrderTicketPanelContainer.js";
 
+import { OrdersOverviewContainer } from "./OrdersOverviewContainer.js";
+import { RegisterPaymentContainer } from "../../register/containers/RegisterPaymentContainer.js";
+
 describe("OrderTicketPanelContainer", () => {
+  it("shows the same balance as whole-table checkout when an open ticket has payments", async () => {
+    const ports = buildMockPorts();
+    const order = (await ports.orders.findByTable("table-1"))!;
+    const ticket = await ports.tickets.save(createTicket({ orderId: order.id, label: "Table 1" }), [], 0);
+    const recorded = await ports.payments.record({
+      id: "legacy-ticket-payment",
+      target: { kind: "ticket", ticketId: ticket.id },
+      methodCode: "QR_PAYMENT" as PaymentMethodCode,
+      amountCents: 1512,
+      tenderedCents: null,
+      changeCents: null,
+      recordedAt: "2025-01-01T00:10:00.000Z",
+    });
+
+    const { rerender } = render(
+      <PortsProvider value={ports}>
+        <OrdersOverviewContainer selectedTableId="table-1" onSelectTable={vi.fn()} />
+        <OrderTicketPanelContainer tableId="table-1" />
+      </PortsProvider>,
+    );
+    const summary = await screen.findByRole("region", { name: "Resumen de orden para Table 1" });
+    expect(within(summary).getByText("Saldo pendiente").parentElement).toHaveTextContent("$0.00");
+    await waitFor(() =>
+      expect(document.querySelector('[data-table-id="table-1"]')).toHaveTextContent("$0.00"),
+    );
+
+    rerender(
+      <PortsProvider value={ports}>
+        <RegisterPaymentContainer tableId="table-1" />
+      </PortsProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Cobrar · $0.00" })).toBeDisabled();
+    expect(await ports.payments.listByTicket(ticket.id)).toEqual([recorded]);
+  });
   it("splits complete paid units into paid and pending presentation segments", async () => {
     const ports = buildMockPorts();
     const order = (await ports.orders.findByTable("table-1"))!;

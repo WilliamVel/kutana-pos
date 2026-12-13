@@ -1,3 +1,4 @@
+import { findWholeTableTicket } from "../../ordering/whole-table-ticket.js";
 import { createUuid } from "@kutana/shared/platform/uuid.js";
 import { isPaymentMethodDisplayable } from "@kutana/shared/payments/model/payment-method-registry.js";
 import { useEffect, useRef, useState } from "react";
@@ -319,7 +320,7 @@ export function RegisterPaymentContainer({
         ]);
         let activeTicket = ticketId
           ? (existingTickets.find((candidate) => candidate.id === ticketId) ?? null)
-          : (existingTickets.find((candidate) => candidate.status !== "paid") ?? null);
+          : findWholeTableTicket(existingTickets);
 
         if (!activeTicket && !ticketId) {
           const newTicket = createTicket({ orderId: foundOrder.id, label: table.label });
