@@ -58,8 +58,30 @@ export const paymentFixtureOrder = {
   ],
 } as const;
 
-export async function installStatefulPaymentFixture(page: Page): Promise<void> {
+export interface StatefulPaymentFixtureOptions {
+  readonly initialTicketPaymentsCents?: number;
+}
+
+export async function installStatefulPaymentFixture(
+  page: Page,
+  options: StatefulPaymentFixtureOptions = {},
+): Promise<void> {
+  const ticketId = "ticket-partial-payment";
+  const initialTicketPaymentsCents = options.initialTicketPaymentsCents ?? 0;
   const state = {
+    ticket: {
+      id: ticketId,
+      orderId: paymentFixtureOrder.id,
+      label: paymentFixtureTable.label,
+      status: "open",
+      version: 1,
+    },
+    ticketAllocations: paymentFixtureOrder.lineItems.map((lineItem, index) => ({
+      id: `allocation-ticket-${index + 1}`,
+      lineItemId: lineItem.id,
+      ticketId,
+      shareBp: 10_000,
+    })),
     accounts: [
       {
         id: "account-first",
@@ -88,7 +110,21 @@ export async function installStatefulPaymentFixture(page: Page): Promise<void> {
         quantity: 1,
       },
     ],
-    payments: [] as Array<Record<string, unknown>>,
+    payments:
+      initialTicketPaymentsCents > 0
+        ? [
+            {
+              id: `payment-ticket-${initialTicketPaymentsCents}`,
+              target: { kind: "ticket", ticketId },
+              ticketId,
+              methodCode: "BANK_TRANSFER",
+              amountCents: initialTicketPaymentsCents,
+              tenderedCents: null,
+              changeCents: null,
+              recordedAt: "2025-01-01T10:04:00.000Z",
+            },
+          ]
+        : ([] as Array<Record<string, unknown>>),
   };
 
   await page.addInitScript((session) => {
@@ -111,6 +147,14 @@ export async function installStatefulPaymentFixture(page: Page): Promise<void> {
       body = state.accounts[0];
     } else if (path === `/billing/orders/${paymentFixtureOrder.id}/account-line-allocations`) {
       body = state.allocations;
+    } else if (path === `/billing/orders/${paymentFixtureOrder.id}/tickets`) {
+      body = [state.ticket];
+    } else if (path === `/billing/orders/${paymentFixtureOrder.id}/allocations`) {
+      body = state.ticketAllocations;
+    } else if (path === `/payments/tickets/${ticketId}` && request.method() === "GET") {
+      body = state.payments.filter(
+        (payment) => (payment.target as { ticketId?: string } | undefined)?.ticketId === ticketId,
+      );
     } else if (path === "/payments/methods") {
       body = [
         { code: "CASH", label: "Efectivo", active: true, requiresTendered: true },
