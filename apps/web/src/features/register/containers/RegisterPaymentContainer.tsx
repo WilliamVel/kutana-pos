@@ -330,12 +330,6 @@ export function RegisterPaymentContainer({
           orderAllocations = newAllocations;
         }
         if (cancelled || !activeTicket) return;
-        setTicket(activeTicket);
-        setAllocations(orderAllocations);
-        setOrderAccounts(foundAccounts);
-        setOrderAccountAllocations(foundAccountAllocations);
-        setLoadState("ready");
-
         const [ticketPayments, accountPaymentEntries] = await Promise.all([
           paymentsPort.listByTicket(activeTicket.id),
           Promise.all(
@@ -349,8 +343,13 @@ export function RegisterPaymentContainer({
           ),
         ]);
         if (!cancelled) {
+          setTicket(activeTicket);
+          setAllocations(orderAllocations);
+          setOrderAccounts(foundAccounts);
+          setOrderAccountAllocations(foundAccountAllocations);
           setPayments(ticketPayments);
           setAccountPayments(accountPaymentEntries);
+          setLoadState("ready");
         }
       } catch (error) {
         if (!cancelled) {
@@ -377,8 +376,8 @@ export function RegisterPaymentContainer({
     tickets,
   ]);
 
-  if (loadState === "loading" && !order) return <p role="status">Cargando orden…</p>;
-  if (loadState === "error" && !order)
+  if (loadState === "loading") return <p role="status">Cargando orden…</p>;
+  if (loadState === "error" && (!order || (!ticket && !personalAccount)))
     return <p role="alert">{errorMessage ?? "No se pudo cargar la orden."}</p>;
   if (!order || (!ticket && !personalAccount)) return null;
 
@@ -876,7 +875,6 @@ export function RegisterPaymentContainer({
       orderStatus={remainingBalanceCents < totalCents ? "Pago parcial" : "Pendiente"}
       onBack={onBack}
       lines={lines}
-      isLoadingProducts={loadState === "loading"}
       productsError={productsError}
       subtotalCents={subtotalCents}
       taxCents={taxCents}

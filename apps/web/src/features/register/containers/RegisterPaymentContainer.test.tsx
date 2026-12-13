@@ -109,6 +109,91 @@ describe("RegisterPaymentContainer", () => {
     });
   });
 
+  it("waits for payment history before showing the whole-table balance for mixed accounts", async () => {
+    const ports = buildMockPorts();
+    const order = (await ports.orders.findByTable("table-1"))!;
+    const paidAccount = createPersonalAccount({
+      id: "account-mixed-paid",
+      orderId: order.id,
+      freeName: "Cuenta pagada",
+    });
+    const activeAccount = createPersonalAccount({
+      id: "account-mixed-active",
+      orderId: order.id,
+      freeName: "Cuenta activa",
+    });
+    await ports.personalAccounts.save(
+      { ...paidAccount, status: "paid", closedAt: "2025-01-01T00:10:00.000Z" },
+      [
+        createAccountLineAllocation({
+          accountId: paidAccount.id,
+          lineItemId: order.lineItems[0]!.id,
+          quantity: 1,
+        }),
+      ],
+      paidAccount.version,
+    );
+    await ports.personalAccounts.save(
+      activeAccount,
+      [
+        createAccountLineAllocation({
+          accountId: activeAccount.id,
+          lineItemId: order.lineItems[0]!.id,
+          quantity: 1,
+        }),
+        createAccountLineAllocation({
+          accountId: activeAccount.id,
+          lineItemId: order.lineItems[1]!.id,
+          quantity: 1,
+        }),
+      ],
+      activeAccount.version,
+    );
+    await ports.payments.record({
+      id: "payment-mixed-paid",
+      target: { kind: "personal_account", accountId: paidAccount.id },
+      methodCode: "QR_PAYMENT" as PaymentMethodCode,
+      amountCents: 392,
+      tenderedCents: null,
+      changeCents: null,
+      recordedAt: "2025-01-01T00:10:00.000Z",
+    });
+
+    const listByTarget = ports.payments.listByTarget.bind(ports.payments);
+    let releaseHistory!: () => void;
+    const history = new Promise<void>((resolve) => {
+      releaseHistory = resolve;
+    });
+    const loadPaymentHistory = vi.spyOn(ports.payments, "listByTarget").mockImplementation(
+      async (target) => {
+        if (target.kind === "personal_account" && target.accountId === paidAccount.id) {
+          await history;
+        }
+        return listByTarget(target);
+      },
+    );
+
+    render(
+      <PortsProvider value={ports}>
+        <RegisterPaymentContainer tableId="table-1" />
+      </PortsProvider>,
+    );
+
+    try {
+      await waitFor(() =>
+        expect(loadPaymentHistory).toHaveBeenCalledWith({
+          kind: "personal_account",
+          accountId: paidAccount.id,
+        }),
+      );
+      expect(screen.queryByText("Saldo pendiente")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Cobrar ·/ })).not.toBeInTheDocument();
+    } finally {
+      releaseHistory();
+    }
+    expect(await screen.findByRole("button", { name: "Cobrar · $11.20" })).toBeInTheDocument();
+  });
+
   it("assigns every remaining product when paying the rest of a product-split order", async () => {
     const ports = buildMockPorts();
     const order = (await ports.orders.findByTable("table-1"))!;
