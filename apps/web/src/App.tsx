@@ -54,6 +54,7 @@ export function App(): JSX.Element {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedOrderReady, setSelectedOrderReady] = useState(false);
   const [selectedOrderListReady, setSelectedOrderListReady] = useState(false);
+  const [selectedOrderBalanceCents, setSelectedOrderBalanceCents] = useState<number | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [centerView, setCenterView] = useState<CenterView>("account");
@@ -207,6 +208,7 @@ export function App(): JSX.Element {
         setCenterView("payment");
       }}
       onLoadStateChange={(state) => setSelectedOrderReady(state === "ready")}
+      onBalanceChange={setSelectedOrderBalanceCents}
     />
   );
   if (selectedTableId) {
@@ -362,6 +364,7 @@ export function App(): JSX.Element {
           {selectedOrderReady && selectedOrderListReady ? (
             <Button
               ariaLabel="Pagar mesa completa"
+              disabled={selectedOrderBalanceCents === 0}
               onClick={() => {
                 setSelectedTicketId(null);
                 setSelectedAccountId(null);

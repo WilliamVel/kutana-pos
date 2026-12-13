@@ -166,6 +166,7 @@ export function aggregateLines(
 export interface OrderTicketPanelContainerProps {
   readonly tableId: string;
   readonly onLoadStateChange?: (state: "loading" | "ready" | "empty" | "error") => void;
+  readonly onBalanceChange?: (balanceCents: number | null) => void;
   readonly selectionMode?: boolean;
   readonly selectedProducts?: readonly SelectedProductLine[];
   readonly onSelectionChange?: (selection: readonly SelectedProductLine[]) => void;
@@ -181,6 +182,7 @@ export interface OrderTicketPanelContainerProps {
 export function OrderTicketPanelContainer({
   tableId,
   onLoadStateChange,
+  onBalanceChange,
   selectionMode = false,
   selectedProducts = [],
   onSelectionChange,
@@ -433,6 +435,19 @@ export function OrderTicketPanelContainer({
       }
     }
   }
+
+  const loadedBalanceCents = order
+    ? Math.max(
+        0,
+        order.lineItems.reduce((sum, line) => sum + line.totalCents, 0) -
+          ticketPaidCents -
+          Object.values(accountPaidById).reduce((sum, amount) => sum + amount, 0),
+      )
+    : null;
+
+  useEffect(() => {
+    onBalanceChange?.(loadState === "ready" ? loadedBalanceCents : null);
+  }, [loadedBalanceCents, loadState, onBalanceChange]);
 
   if (loadState === "loading") {
     return <p role="status">Cargando orden…</p>;
